@@ -164,3 +164,70 @@ test('platform documentation links appear once on grouped or single primary head
     assert.ok(!rows[1].children.some(node => node.children?.some(child => child.tag === 'a')))
   } finally { vm.$destroy() }
 })
+
+test('environment rows merge record context once and derive rowspan from the supplied rows', () => {
+  const data = { headers: [{ title: 'Name', role: 'context' }, { title: 'Environment', role: 'environment' },
+    { title: 'Web', role: 'platform', href: 'https://example.com' }, { title: 'Description', role: 'context' }],
+    rows: [['h()', 'Vapor', '5.32', 'details'], ['h()', 'VDOM', '4.0', 'details'],
+      ['mergeProps()', 'Vapor', '', 'other'], ['mergeProps()', 'VDOM', '4.0', 'other']],
+    rowMetadata: [{ group: 0, environment: 'vapor' }, { group: 0, environment: 'vdom' },
+      { group: 1, environment: 'vapor' }, { group: 1, environment: 'vdom' }], status: 'PARTIALLY_SUPPORTED' }
+  const vm = new Vue({ ...Content, propsData: { options: data } })
+  try {
+    const bodyRows = () => vm._render().children.find(n => n.tag === 'tbody').children.filter(n => n.tag === 'tr')
+    let rows = bodyRows()
+    const cells = row => row.children.filter(n => n.tag === 'td')
+    assert.equal(cells(rows[0])[0].data.attrs.rowspan, 2)
+    assert.equal(cells(rows[0])[3].data.attrs.rowspan, 2)
+    assert.equal(cells(rows[1]).length, 2)
+    assert.equal(cells(rows[2])[2].children[0].data.domProps.innerHTML, '')
+    assert.equal(rows[0].data.attrs['data-environment'], 'vapor')
+    vm._props.options = { ...data, rows: data.rows.filter((_, i) => i % 2 === 0), rowMetadata: data.rowMetadata.filter((_, i) => i % 2 === 0) }
+    rows = bodyRows()
+    assert.equal(cells(rows[0])[0].data.attrs.rowspan, 1)
+    assert.equal(cells(rows[1])[0].children[0].data.domProps.innerHTML, 'mergeProps()')
+    assert.equal(data.status, 'PARTIALLY_SUPPORTED')
+  } finally { vm.$destroy() }
+})
+
+test('legacy status for new rows excludes record names and environment labels', () => {
+  const vm = mount({ table: JSON.stringify({ headers: [{ title: 'Name', role: 'context' },
+    { title: 'Environment', role: 'environment' }, { title: 'Web', role: 'platform' }],
+    rows: [['h()', 'Vapor', 'x'], ['h()', 'VDOM', 'x']],
+    rowMetadata: [{ group: 0, environment: 'vapor' }, { group: 0, environment: 'vdom' }] }) })
+  try { assert.equal(vm._setupState.status.value, 'NOT_SUPPORTED') }
+  finally { vm.$destroy() }
+})
+
+test('record spans do not cross unrelated records after rows are reordered', () => {
+  const data = { headers: [{ title: 'Name', role: 'context' }, { title: 'Environment', role: 'environment' },
+    { title: 'Web', role: 'platform' }], rows: [['h()', 'Vapor', '5.32'], ['mergeProps()', 'Vapor', '5.32'],
+      ['h()', 'VDOM', '4.0'], ['mergeProps()', 'VDOM', '4.0']],
+    rowMetadata: [{ group: 0, environment: 'vapor' }, { group: 1, environment: 'vapor' },
+      { group: 0, environment: 'vdom' }, { group: 1, environment: 'vdom' }] }
+  const vm = new Vue({ ...Content, propsData: { options: data } })
+  try {
+    const rows = vm._render().children.find(node => node.tag === 'tbody').children.filter(node => node.tag === 'tr')
+    const firstCells = rows.map(row => row.children.filter(node => node.tag === 'td')[0])
+    assert.deepEqual(firstCells.map(cell => cell.data.attrs.rowspan), [1, 1, 1, 1])
+    assert.deepEqual(firstCells.map(cell => cell.children[0].data.domProps.innerHTML), ['h()', 'mergeProps()', 'h()', 'mergeProps()'])
+  } finally { vm.$destroy() }
+})
+
+test('shared page versions merge across renderer rows and survive filtering either mode', () => {
+  const data = { headers: [{ title: 'Environment', role: 'environment' }, { title: 'Web', role: 'platform' },
+    { title: 'Android', role: 'platform' }], rows: [['Vapor', '4.0', '5.22'], ['VDOM', '4.0', '4.25']],
+    rowMetadata: [{ group: 0, environment: 'vapor', sharedColumns: [1] }, { group: 0, environment: 'vdom', sharedColumns: [1] }] }
+  const vm = new Vue({ ...Content, propsData: { options: data } })
+  try {
+    const rows = () => vm._render().children.find(node => node.tag === 'tbody').children.filter(node => node.tag === 'tr')
+    const cells = row => row.children.filter(node => node.tag === 'td')
+    assert.equal(cells(rows()[0])[1].data.attrs.rowspan, 2)
+    assert.equal(cells(rows()[1]).length, 2)
+    for (const index of [0, 1]) {
+      vm._props.options = { ...data, rows: [data.rows[index]], rowMetadata: [data.rowMetadata[index]] }
+      assert.equal(cells(rows()[0])[1].data.attrs.rowspan, 1)
+      assert.equal(cells(rows()[0])[1].children[0].data.domProps.innerHTML, '4.0')
+    }
+  } finally { vm.$destroy() }
+})

@@ -19,6 +19,36 @@ const primaryHeaders = computed(() => {
 const secondaryHeaders = computed(() => props.options.headers
   .filter(header => header.group)
   .map(header => ({ ...header, title: header.subtitle || header.title })))
+const displayRows = computed(() => {
+  const { rows, headers, rowMetadata } = props.options
+  let groupEnd = 0
+  return rows.map((row, index) => {
+    const meta = rowMetadata && rowMetadata[index]
+    const first = index >= groupEnd
+    if (first) {
+      groupEnd = index + 1
+      if (meta) {
+        while (groupEnd < rows.length && rowMetadata[groupEnd] && rowMetadata[groupEnd].group === meta.group) groupEnd++
+      }
+    }
+    return {
+      environment: meta && meta.environment,
+      cells: headers.flatMap((header, column) => {
+        if (meta && header.role === 'context' && !first) return []
+        let rowspan = meta && header.role === 'context' ? groupEnd - index : undefined
+        if (meta && meta.sharedColumns && meta.sharedColumns.indexOf(column) !== -1) {
+          const previous = index > 0 && rowMetadata[index - 1]
+          if (previous && previous.group === meta.group && previous.sharedColumns && previous.sharedColumns.indexOf(column) !== -1) return []
+          let end = index + 1
+          while (end < groupEnd && rowMetadata[end].sharedColumns && rowMetadata[end].sharedColumns.indexOf(column) !== -1) end++
+          rowspan = end - index
+        }
+        return [{ column, content: row[column] == null ? '' : row[column],
+          rowspan }]
+      })
+    }
+  })
+})
 const resolveCellContent = content => typeof content === 'string'
   ? content.replace(/~~([^~]+)~~/g, '<s>$1</s>')
   : content
@@ -42,10 +72,11 @@ const resolveCellContent = content => typeof content === 'string'
       </tr>
     </thead>
     <tbody>
-      <tr v-for="(row, rowIndex) in options.rows" :key="rowIndex">
-        <td v-for="(cell, columnIndex) in row" :key="columnIndex"
-          :style="options.headers[columnIndex].align ? { textAlign: options.headers[columnIndex].align } : ''">
-          <span v-html="resolveCellContent(cell)" />
+      <tr v-for="(row, rowIndex) in displayRows" :key="rowIndex" :data-environment="row.environment">
+        <td v-for="cell in row.cells" :key="cell.column" :rowspan="cell.rowspan"
+          :class="{ 'compatibility-context': options.headers[cell.column].role === 'context' }"
+          :style="options.headers[cell.column].align ? { textAlign: options.headers[cell.column].align } : ''">
+          <span v-html="resolveCellContent(cell.content)" />
         </td>
       </tr>
     </tbody>
@@ -55,5 +86,8 @@ const resolveCellContent = content => typeof content === 'string'
 <style scoped>
 table {
   margin: 0;
+}
+.compatibility-context {
+  vertical-align: middle;
 }
 </style>

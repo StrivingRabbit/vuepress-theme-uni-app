@@ -50,7 +50,9 @@ const PARTIALLY_SUPPORTED = 'PARTIALLY_SUPPORTED'
 const PERCH = 'PERCH'
 
 const resolveLegacyStatus = tableOptions => {
-  const cells = Array.isArray(tableOptions.rows) ? tableOptions.rows.flat() : []
+  const platformIndexes = (tableOptions.headers || []).flatMap((header, index) => header.role === 'platform' ? [index] : [])
+  const cells = Array.isArray(tableOptions.rows) ? tableOptions.rows.flatMap(row => platformIndexes.length
+    ? platformIndexes.map(index => row[index]) : row) : []
   if (!cells.length) return PARTIALLY_SUPPORTED
   const isEmpty = cell => cell == null || String(cell).trim() === '' || String(cell).trim() === '-'
   if (cells.every(isEmpty)) return PERCH
@@ -151,7 +153,9 @@ onBeforeUnmount(() => {
         </template>
       </span>
     </template>
-    <CompatibilityTableContent v-if="shouldRenderTable" :options="TABLE_OPTIONS" />
+    <div v-if="shouldRenderTable" class="compatibility-table-popup">
+      <CompatibilityTableContent :options="TABLE_OPTIONS" />
+    </div>
   </Popover>
 </template>
 
@@ -160,6 +164,11 @@ onBeforeUnmount(() => {
   max-width: 100%;
   overflow-x: auto;
   margin: 1em 0;
+}
+
+.compatibility-table-popup {
+  max-width: calc(100vw - 40px);
+  overflow-x: auto;
 }
 
 .info {

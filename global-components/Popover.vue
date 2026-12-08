@@ -1,5 +1,5 @@
 <script setup>
-import { ref, useSlots, onBeforeUnmount } from 'vue'
+import { ref, useSlots, watch, onMounted, onBeforeUnmount } from 'vue'
 import { usePopoverDirective } from '../util'
 
 const emit = defineEmits(['show', 'hide'])
@@ -7,12 +7,16 @@ const emit = defineEmits(['show', 'hide'])
 const { mouseEnter, directive: vPopover } = usePopoverDirective('.theme-default-content')
 
 const props = defineProps({
-  table: String
+  table: String,
+  label: { type: String, default: 'Details' }
 })
 
 const infoHover = ref(false)
+const reference = ref(null)
+const content = ref(null)
 const slots = useSlots()
 let hideTimer = null
+let openedByClick = false
 
 const clearHideTimer = () => {
   clearTimeout(hideTimer)
@@ -26,26 +30,65 @@ const show = () => {
 }
 
 const wrapperMouseEnter = (e) => {
-  mouseEnter(e)
+  mouseEnter({ target: e.currentTarget || e.target })
   show()
 }
 
-const mouseLeave = () => {
+const close = () => {
   clearHideTimer()
-  hideTimer = setTimeout(() => {
-    hideTimer = null
-    infoHover.value = false
-    emit('hide')
-  }, 50)
+  openedByClick = false
+  infoHover.value = false
+  emit('hide')
 }
 
-onBeforeUnmount(clearHideTimer)
+const toggle = e => {
+  if (openedByClick) close()
+  else {
+    openedByClick = true
+    wrapperMouseEnter(e)
+  }
+}
+
+const mouseLeave = () => {
+  if (openedByClick) return
+  clearHideTimer()
+  hideTimer = setTimeout(close, 180)
+}
+
+const outsideClick = e => {
+  if (!(reference.value && reference.value.contains(e.target)) && !(content.value && content.value.contains(e.target))) close()
+}
+const escape = e => {
+  if (e.key === 'Escape') close()
+}
+const removeDismissListeners = () => {
+  if (typeof document === 'undefined') return
+  document.removeEventListener('click', outsideClick)
+  document.removeEventListener('keydown', escape)
+}
+
+onMounted(() => {
+  watch(infoHover, visible => {
+    removeDismissListeners()
+    if (visible) {
+      document.addEventListener('click', outsideClick)
+      document.addEventListener('keydown', escape)
+    }
+  }, { immediate: true })
+})
+
+onBeforeUnmount(() => {
+  clearHideTimer()
+  removeDismissListeners()
+})
 </script>
 
 <template>
   <div class="popover">
     <span>
-      <div class="popover-reference-wrapper" @mouseleave="mouseLeave" @mouseenter="wrapperMouseEnter">
+      <div ref="reference" class="popover-reference-wrapper" role="button" tabindex="0" :aria-label="label" :aria-expanded="infoHover"
+        @mouseleave="mouseLeave" @mouseenter="wrapperMouseEnter" @click="toggle"
+        @keydown.enter.prevent="toggle" @keydown.space.prevent="toggle">
         <slot name="reference"></slot>
         <svg v-if="!slots.reference" width="20" height="20" t="1715917545486" class="icon" viewBox="0 0 1024 1024"
           version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="10306" fill="#2c3e50">
@@ -59,7 +102,7 @@ onBeforeUnmount(clearHideTimer)
       </div>
     </span>
     <transition name="fade-in">
-      <div class="popover-content-wrapper" v-show="infoHover" v-popover @mouseenter="show" @mouseleave="mouseLeave">
+      <div ref="content" class="popover-content-wrapper" v-show="infoHover" v-popover @mouseenter="show" @mouseleave="mouseLeave">
         <slot></slot>
       </div>
     </transition>

@@ -64,3 +64,74 @@ test('returning to the reference cancels closing and unmount clears pending time
     assert.ok(!events.includes('hide'))
   } finally { vm.$destroy() }
 })
+
+test('click toggles a pinned popup despite touch hover emulation and mouseleave', async () => {
+  const { vm, events } = mount()
+  try {
+    const reference = vm._render().children.find(node => node.tag === 'span').children
+      .find(node => node.data?.staticClass === 'popover-reference-wrapper')
+    assert.equal(reference.data.attrs.role, 'button')
+    assert.equal(reference.data.attrs.tabindex, '0')
+    assert.ok(reference.data.on.click)
+    assert.ok(reference.data.on.keydown)
+    vm._setupState.wrapperMouseEnter({})
+    vm._setupState.toggle({})
+    vm._setupState.mouseLeave()
+    await waitForClose()
+    assert.equal(vm._setupState.infoHover.value, true)
+    assert.ok(!events.includes('hide'))
+    vm._setupState.toggle({})
+    assert.equal(vm._setupState.infoHover.value, false)
+    assert.equal(events.at(-1), 'hide')
+  } finally { vm.$destroy() }
+})
+
+test('outside clicks and Escape dismiss a clicked popup while content links remain usable', () => {
+  const { vm } = mount()
+  const referenceTarget = {}
+  const contentTarget = {}
+  vm._setupState.reference.value = { contains: target => target === referenceTarget }
+  vm._setupState.content.value = { contains: target => target === contentTarget }
+  try {
+    vm._setupState.toggle({})
+    vm._setupState.outsideClick({ target: referenceTarget })
+    vm._setupState.outsideClick({ target: contentTarget })
+    assert.equal(vm._setupState.infoHover.value, true)
+    vm._setupState.outsideClick({ target: {} })
+    assert.equal(vm._setupState.infoHover.value, false)
+    vm._setupState.toggle({})
+    vm._setupState.escape({ key: 'Enter' })
+    assert.equal(vm._setupState.infoHover.value, true)
+    vm._setupState.escape({ key: 'Escape' })
+    assert.equal(vm._setupState.infoHover.value, false)
+  } finally { vm.$destroy() }
+})
+
+test('document dismissal listeners are present only while open and are cleaned up on destruction', async () => {
+  const originalDocument = global.document
+  const listeners = new Map()
+  global.document = {
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    removeEventListener: (name, handler) => { if (listeners.get(name) === handler) listeners.delete(name) }
+  }
+  const { vm } = mount()
+  try {
+    vm.$options.mounted.forEach(hook => hook.call(vm))
+    assert.equal(listeners.size, 0)
+    vm._setupState.toggle({})
+    await Vue.nextTick()
+    assert.deepEqual([...listeners.keys()], ['click', 'keydown'])
+    listeners.get('keydown')({ key: 'Escape' })
+    await Vue.nextTick()
+    assert.equal(listeners.size, 0)
+    vm._setupState.toggle({})
+    await Vue.nextTick()
+    assert.equal(listeners.size, 2)
+    vm.$destroy()
+    assert.equal(listeners.size, 0)
+  } finally {
+    vm.$destroy()
+    if (originalDocument === undefined) delete global.document
+    else global.document = originalDocument
+  }
+})

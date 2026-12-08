@@ -97,7 +97,7 @@ onBeforeUnmount(() => {
   <div v-if="isDirectTable" class="compatibility-table-scroll" tabindex="0" role="region" aria-label="Compatibility">
     <CompatibilityTableContent :options="TABLE_OPTIONS" />
   </div>
-  <Popover v-else @show="showTable" @hide="hideTable">
+  <Popover v-else label="Compatibility" @show="showTable" @hide="hideTable">
     <template #reference>
       <span class="info" @mouseenter.capture="showTable">
         <svg

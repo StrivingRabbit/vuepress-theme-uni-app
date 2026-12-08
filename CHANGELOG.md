@@ -1,5 +1,12 @@
 # vuepress-theme-uniapp-official
 
+## 1.6.52
+
+### Patch Changes
+
+- fix(compatibility): 完善悬浮表格点击和键盘交互
+- feat: 兼容性表格兼容多行显示
+
 ## 1.6.51
 
 ### Patch Changes
